@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from types import ModuleType
 from typing import Any
 
+from labllm import wire
 from labllm.errors import Rejected
 from labllm.model import Price
 from labllm.peak import OffPeak
@@ -28,11 +29,26 @@ class Prices:
     Parameters
     ----------
     settings
-        A price for each exact model name the settings price. It wins over the table.
+        A price for each exact model name, or ``"<route>:<model>"`` for one route alone.
+        A route's entry wins over the model's bare entry, and both win over the table.
     """
 
     def __init__(self, settings: Mapping[str, Price] | None = None) -> None:
-        self._settings = dict(settings or {})
+        self._by_route: dict[tuple[str, str], Price] = {}
+        self._by_model: dict[str, Price] = {}
+        for key, price in (settings or {}).items():
+            route, sep, model = key.partition(":")
+            if sep and route in wire.PATHS:
+                self._by_route[(route, model)] = price
+            else:
+                self._by_model[key] = price
+
+    def _setting(self, form: dict[str, Any]) -> Price | None:
+        name = form["model"]
+        route = form.get("route")
+        if isinstance(route, str) and (route, name) in self._by_route:
+            return self._by_route[(route, name)]
+        return self._by_model.get(name)
 
     def price(self, form: dict[str, Any]) -> Price:
         """Return the price of the form's model at its dearest hour, and its off-peak hours.
@@ -44,9 +60,10 @@ class Prices:
         Rejected
             Neither the settings nor the table price the model.
         """
+        setting = self._setting(form)
+        if setting is not None:
+            return setting
         name = form["model"]
-        if name in self._settings:
-            return self._settings[name]
         try:
             info = litellm().get_model_info(model=name, custom_llm_provider=form["provider"])
             return Price(
@@ -68,7 +85,7 @@ class Prices:
         """
         name = form["model"]
         usage = response.usage
-        if name not in self._settings:
+        if self._setting(form) is None:
             try:
                 return float(
                     litellm().completion_cost(

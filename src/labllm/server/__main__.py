@@ -3,7 +3,8 @@
 It listens on loopback only; callers reach it through an SSH tunnel.
 
 Provider keys come from the environment, under the names LiteLLM reads, such as
-``DEEPSEEK_API_KEY``, and ``TYPESAFE_API_KEY`` for Jev.
+``DEEPSEEK_API_KEY``, ``GEMINI_API_KEY``, and ``OPENAI_API_KEY``, plus ``TYPESAFE_API_KEY``
+for TypeSafe on ``/jev``.
 """
 
 import argparse
@@ -15,7 +16,7 @@ from types import FrameType
 
 from labllm.server import Prices, Record, Server
 from labllm.server.chat import LiteLLMChat
-from labllm.server.jev import TypeSafeJev
+from labllm.server.jev import Jev
 from labllm.server.settings import load
 from labllm.server.throwaway import throwaway_database
 
@@ -42,7 +43,7 @@ def main(argv: list[str] | None = None) -> None:
             conninfo = stack.enter_context(throwaway_database())
         record = stack.enter_context(Record(conninfo))
         prices = Prices(settings.prices)
-        providers = {"chat": LiteLLMChat(prices), "jev": TypeSafeJev(prices)}
+        providers = {"chat": LiteLLMChat(prices), "jev": Jev(prices)}
         server = Server(
             record,
             prices,
